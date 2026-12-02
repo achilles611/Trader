@@ -134,6 +134,7 @@ export function App() {
       <header className="topbar">
         <div><div className="eyebrow">SCIENTIFIC ALPHA OPERATIONS</div><h1>{page}</h1></div>
         <div className="header-controls">
+          <a className="button minor" href="/?console=radar">Market radar</a>
           <button className="button minor" onClick={() => selectConsoleMode("slim")}>Slim Console</button>
           <span className={`control-chip ${control?.entries_allowed ? "running" : "paused"}`}>{control?.state || "CONNECTING"}</span>
           {control?.entries_allowed

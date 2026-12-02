@@ -19,7 +19,7 @@ import threading
 import time
 import unittest
 from urllib.error import HTTPError, URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from unittest.mock import patch
 
 import uvicorn
@@ -93,6 +93,50 @@ class ProductionControlCenterRoutingTests(unittest.TestCase):
         missing = json.loads(missing_body)
         self.assertEqual(missing["code"], "API_ENDPOINT_NOT_FOUND")
         self.assertEqual(missing["path"], "/api/not-a-real-endpoint")
+
+    def test_radar_replay_and_manual_holds_on_combined_server(self) -> None:
+        # The pinned launcher always opens this authority. Use an ephemeral test
+        # listener with the same Host and Origin and leave app lifespan off.
+        owner = "local-radar-test-owner-capability-" + "a" * 32
+        authority = "127.0.0.1:8090"
+        origin = f"http://{authority}"
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "BEEZ_RADAR_EVIDENCE_ROOT": directory, "BEEZ_RADAR_OWNER_TOKEN": owner,
+        }):
+            with _combined_server(self._app(Path(directory))) as base_url:
+                status, media_type, page = _response(f"{base_url}/?launch=123")
+                self.assertEqual((status, media_type), (200, "text/html"))
+                self.assertEqual(_response(f"{base_url}/?console=radar")[2], page)
+                status, media_type, raw = _response(f"{base_url}/api/radar")
+                self.assertEqual((status, media_type), (200, "application/json"))
+                replay = json.loads(raw)
+                self.assertEqual(replay["mode"], "replay")
+                self.assertFalse(replay["controls"]["enabled"])
+                self.assertFalse(replay["activity"])
+                self.assertTrue(all(s["status"] == "unavailable" for s in replay["sources"]))
+                self.assertNotIn(owner.encode(), raw)
+                for phase in ("prepare", "confirm"):
+                    for host, source, token, reason in (
+                        (authority, origin, None, "VERIFIED_OWNER_REQUIRED"),
+                        (authority, origin, "viewer", "VERIFIED_OWNER_REQUIRED"),
+                        (authority, None, owner, "EXACT_SAME_ORIGIN_REQUIRED"),
+                        (authority, "https://127.0.0.1:8090", owner, "EXACT_SAME_ORIGIN_REQUIRED"),
+                        ("localhost:8090", origin, owner, "EXACT_SAME_ORIGIN_REQUIRED"),
+                        (authority, origin, owner, "REPLAY_HAS_NO_CURRENT_EXECUTABLE_QUOTE"),
+                    ):
+                        with self.subTest(phase=phase, reason=reason):
+                            headers = {"Host": host, "Content-Type": "application/json"}
+                            if source:
+                                headers["Origin"] = source
+                            if token:
+                                headers["X-Beez-Radar-Owner"] = token
+                            request = Request(f"{base_url}/api/radar/paper/{phase}",
+                                              data=b"{}", headers=headers, method="POST")
+                            with self.assertRaises(HTTPError) as denied:
+                                urlopen(request, timeout=3)
+                            with denied.exception as response:
+                                self.assertEqual(response.code, 409 if reason.startswith("REPLAY") else 403)
+                                self.assertEqual(json.load(response)["detail"], reason)
 
     def test_non_post_slim_command_requests_are_json_and_never_execute(self) -> None:
         """GET is intentionally used so command endpoints are not invoked."""
