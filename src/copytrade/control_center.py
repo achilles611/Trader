@@ -3081,8 +3081,11 @@ def create_control_center_app(
                                         app.state.lsc_shadow_shutdown_receipt = lsc_status
                                         app.state.lsc_shadow = None
 
+    from src.lane_ii.radar_http import register_radar
+
     app = FastAPI(title="Trader Copy Control Center", version="1.0", docs_url=None, redoc_url=None,
                   lifespan=lifespan)
+    register_radar(app)
     # serve_control_center installs the only production callback. Tests and
     # embedded app users remain unable to terminate their host implicitly.
     app.state.request_server_shutdown = None

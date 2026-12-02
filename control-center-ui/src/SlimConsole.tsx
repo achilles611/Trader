@@ -222,6 +222,7 @@ export function SlimConsole({ paper, onFullConsole }: Props) {
   return <main className="slim-console" aria-label="BeezConsole Slim Mode">
     <header className="slim-header">
       <div className="slim-brand"><span className="slim-brand-mark" aria-hidden="true">B</span><span>BeezConsole <b>Slim</b></span></div>
+      <a className="slim-mode-button" href="/?console=radar">Market radar</a>
       <button className="slim-mode-button" type="button" onClick={onFullConsole}>Full Console</button>
     </header>
 
